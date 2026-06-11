@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>COVENANT CANYON — Arena Combat</title>
+<style>
+  html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#000;
+    font-family:"Courier New",monospace;user-select:none;}
+  #game{position:fixed;inset:0;width:100%;height:100%;}
+  #game canvas{width:100%!important;height:100%!important;image-rendering:pixelated;image-rendering:crisp-edges;}
+  /* ---------- HUD ---------- */
+  #hud{position:fixed;inset:0;pointer-events:none;display:none;}
+  .barwrap{position:absolute;top:18px;left:50%;transform:translateX(-50%);width:340px;}
+  .barlabel{color:#9fd8ff;font-size:11px;letter-spacing:3px;text-shadow:0 0 4px #003;}
+  .barouter{height:14px;border:2px solid rgba(160,220,255,.7);background:rgba(0,10,30,.55);margin-top:2px;
+    box-shadow:0 0 8px rgba(60,160,255,.25) inset;}
+  .barfill{height:100%;width:100%;transition:width .08s linear;}
+  #shieldfill{background:linear-gradient(#cfeeff,#3aa0ff 60%,#1860c0);}
+  .barouter.hp{height:8px;border-color:rgba(255,255,255,.5);margin-top:4px;}
+  #healthfill{background:linear-gradient(#fff,#e0e0e0 50%,#909090);}
+  #shieldwarn{color:#ff5050;font-size:10px;letter-spacing:2px;text-align:center;margin-top:3px;
+    visibility:hidden;animation:blink .5s steps(2) infinite;}
+  @keyframes blink{50%{opacity:0;}}
+  #ammo{position:absolute;right:26px;bottom:24px;text-align:right;color:#cfe8ff;text-shadow:0 0 5px #036;}
+  #ammoBig{font-size:42px;line-height:1;}
+  #ammoName{font-size:12px;letter-spacing:3px;color:#8fc0e8;}
+  #ammoSwap{font-size:10px;color:#5f88a8;margin-top:2px;}
+  #nades{position:absolute;left:26px;bottom:24px;color:#bfe8bf;font-size:14px;text-shadow:0 0 5px #042;}
+  #nades .pips{font-size:22px;letter-spacing:4px;}
+  #foes{position:absolute;right:26px;top:18px;color:#ffb0b0;font-size:13px;letter-spacing:2px;text-shadow:0 0 5px #400;text-align:right;}
+  #foes b{font-size:26px;display:block;}
+  #cross{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:#aef;font-size:18px;text-shadow:0 0 4px #06c;}
+  #hitmark{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(45deg);color:#ff4040;
+    font-size:22px;opacity:0;font-weight:bold;}
+  #dmgvig{position:fixed;inset:0;pointer-events:none;opacity:0;
+    background:radial-gradient(ellipse at center,transparent 55%,rgba(255,0,0,.55) 100%);}
+  #msg{position:absolute;left:50%;bottom:110px;transform:translateX(-50%);color:#ffe9a0;font-size:13px;
+    letter-spacing:2px;text-shadow:0 0 6px #420;opacity:0;transition:opacity .3s;}
+  /* ---------- Screens ---------- */
+  .screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    background:rgba(2,8,18,.88);color:#cfe8ff;z-index:10;text-align:center;}
+  .screen h1{font-size:46px;letter-spacing:10px;margin:0 0 4px;color:#9fd8ff;text-shadow:0 0 18px #1a6cff;}
+  .screen h2{font-size:13px;letter-spacing:6px;color:#6fa0c8;margin:0 0 28px;font-weight:normal;}
+  .ctrls{font-size:13px;line-height:2;color:#a8c8e0;text-align:left;margin-bottom:30px;}
+  .ctrls b{color:#fff;display:inline-block;width:120px;}
+  .btn{pointer-events:auto;cursor:pointer;background:#0a2a4a;border:2px solid #4aa0e0;color:#dff2ff;
+    font-family:inherit;font-size:16px;letter-spacing:4px;padding:12px 42px;}
+  .btn:hover{background:#1a5a9a;box-shadow:0 0 16px #2a80d0;}
+  #winScreen h1{color:#b0ffb0;text-shadow:0 0 18px #20c040;}
+  #loseScreen h1{color:#ff8080;text-shadow:0 0 18px #c02020;}
+  .stat{font-size:13px;color:#88aac8;margin-bottom:26px;letter-spacing:2px;}
+  #pauseScreen{display:none;}
+</style>
+</head>
+<body>
+<div id="game"></div>
+
+<div id="hud">
+  <div class="barwrap">
+    <div class="barlabel">SHIELD</div>
+    <div class="barouter"><div class="barfill" id="shieldfill"></div></div>
+    <div class="barouter hp"><div class="barfill" id="healthfill"></div></div>
+    <div id="shieldwarn">⚠ SHIELD DOWN ⚠</div>
+  </div>
+  <div id="ammo">
+    <div id="ammoBig">32 <span style="font-size:18px;color:#7fa8c8">/ 160</span></div>
+    <div id="ammoName">MA3 RIFLE</div>
+    <div id="ammoSwap">[Q] SWAP &nbsp; [R] RELOAD</div>
+  </div>
+  <div id="nades">FRAG [G]<div class="pips" id="nadePips">◆◆◆◆</div></div>
+  <div id="foes">HOSTILES<b id="foeCount">6</b></div>
+  <div id="cross">+</div>
+  <div id="hitmark">+</div>
+  <div id="msg"></div>
+</div>
+<div id="dmgvig"></div>
+
+<div class="screen" id="startScreen">
+  <h1>COVENANT CANYON</h1>
+  <h2>ARENA COMBAT &nbsp;//&nbsp; SIM 0-4</h2>
+  <div class="ctrls">
+    <b>W A S D</b> Move<br>
+    <b>MOUSE</b> Look / aim<br>
+    <b>LEFT CLICK</b> Fire<br>
+    <b>R</b> Reload<br>
+    <b>Q</b> Swap weapon<br>
+    <b>G</b> Throw grenade<br>
+    <b>V</b> Melee lunge<br>
+  </div>
+  <button class="btn" id="startBtn">DEPLOY</button>
+</div>
+
+<div class="screen" id="winScreen" style="display:none">
+  <h1>AREA SECURED</h1>
+  <div class="stat" id="winStat"></div>
+  <button class="btn" onclick="restartGame()">RUN IT BACK</button>
+</div>
+
+<div class="screen" id="loseScreen" style="display:none">
+  <h1>K.I.A.</h1>
+  <div class="stat" id="loseStat"></div>
+  <button class="btn" onclick="restartGame()">RESPAWN</button>
+</div>
+
+<div class="screen" id="pauseScreen">
+  <h1 style="font-size:28px">PAUSED</h1>
+  <button class="btn" id="resumeBtn">RESUME</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+/* =========================================================
+   COVENANT CANYON — N64-fidelity arena FPS
+   ========================================================= */
+"use strict";
+
+// ---------- renderer (chunky pixels) ----------
+const PIXEL_SCALE = 0.34;
+const renderer = new THREE.WebGLRenderer({antialias:false});
+renderer.setPixelRatio(1);
+document.getElementById("game").appendChild(renderer.domElement);
+function sizeRenderer(){
+  renderer.setSize(Math.floor(innerWidth*PIXEL_SCALE), Math.floor(innerHeight*PIXEL_SCALE), false);
+  camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix();
+}
+const scene = new THREE.Scene();
+const SKY = 0x6e89a8;
+scene.background = new THREE.Color(SKY);
+scene.fog = new THREE.Fog(SKY, 22, 72);
+const camera = new THREE.PerspectiveCamera(75, innerWidth/innerHeight, 0.1, 200);
+window.addEventListener("resize", sizeRenderer);
+
+scene.add(new THREE.HemisphereLight(0xbcd4ee, 0x39424f, 0.85));
+const sun = new THREE.DirectionalLight(0xfff0d8, 0.9);
+sun.position.set(20, 38, 12); scene.add(sun);
+
+// ---------- procedural textures ----------
+function makeTex(draw, size=64, rx=1, ry=1){
+  const c = document.createElement("canvas"); c.width=c.height=size;
+  draw(c.getContext("2d"), size);
+  const t = new THREE.CanvasTexture(c);
+  t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry);
+  return t;
+}
+const floorTex = makeTex((g,s)=>{                 // worn green deckplate
+  g.fillStyle="#4d6b4a"; g.fillRect(0,0,s,s);
+  for(let y=0;y<8;y++)for(let x=0;x<8;x++){
+    g.fillStyle = (x+y)%2 ? "#46613f" : "#557355";
+    g.fillRect(x*8,y*8,8,8);
+    if(Math.random()<.22){g.fillStyle="#3c5238";g.fillRect(x*8+2,y*8+2,3,3);}
+  }
+  g.strokeStyle="#33462f"; g.lineWidth=1;
+  g.strokeRect(0,0,s,s); g.strokeRect(32,0,0,s); g.beginPath();
+  g.moveTo(32,0);g.lineTo(32,s);g.moveTo(0,32);g.lineTo(s,32);g.stroke();
+}, 64, 20, 20);
+const wallTex = makeTex((g,s)=>{                  // purple-grey alloy panels
+  g.fillStyle="#5a5470"; g.fillRect(0,0,s,s);
+  g.fillStyle="#665f80"; g.fillRect(0,0,s,30);
+  g.fillStyle="#4c4760"; g.fillRect(0,34,s,30);
+  g.strokeStyle="#39354a"; g.lineWidth=2;
+  g.strokeRect(2,2,s-4,28); g.strokeRect(2,34,s-4,28);
+  g.fillStyle="#8a82aa"; g.fillRect(6,6,4,4); g.fillRect(54,38,4,4);
+}, 64, 10, 2);
+const coverTex = makeTex((g,s)=>{                 // hazard crate
+  g.fillStyle="#7a7466"; g.fillRect(0,0,s,s);
+  g.strokeStyle="#55503f"; g.lineWidth=3; g.strokeRect(3,3,s-6,s-6);
+  g.fillStyle="#c8a23a";
+  for(let i=-2;i<6;i++){g.save();g.translate(i*16,0);g.rotate(.6);g.fillRect(0,18,8,60);g.restore();}
+  g.fillStyle="rgba(60,55,40,.5)"; g.fillRect(0,s-10,s,10);
+}, 64, 1, 1);
+
+// ---------- arena ----------
+const AR = 34;                                    // half-size of arena
+const colliders = [];                             // {x1,z1,x2,z2,h}
+function addBoxCollider(cx, cz, w, d, h){ colliders.push({x1:cx-w/2, z1:cz-d/2, x2:cx+w/2, z2:cz+d/2, h}); }
+
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(AR*2, AR*2),
+  new THREE.MeshLambertMaterial({map:floorTex}));
+floor.rotation.x = -Math.PI/2; scene.add(floor);
+
+const wallMat = new THREE.MeshLambertMaterial({map:wallTex});
+[[0,-AR,AR*2,1],[0,AR,AR*2,1],[-AR,0,1,AR*2],[AR,0,1,AR*2]].forEach(([x,z,w,d])=>{
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w,6,d), wallMat);
+  m.position.set(x,3,z); scene.add(m); addBoxCollider(x,z,w,d,6);
+});
+// corner ramps of rock for flavor (non-colliding visual wedges)
+const rockMat = new THREE.MeshLambertMaterial({color:0x5d6b78, flatShading:true});
+[[-AR+4,-AR+4],[AR-4,-AR+4],[-AR+4,AR-4],[AR-4,AR-4]].forEach(([x,z])=>{
+  const r = new THREE.Mesh(new THREE.ConeGeometry(4.5, 7, 5), rockMat);
+  r.position.set(x, 3.4, z); r.rotation.y = Math.random()*3; scene.add(r);
+  addBoxCollider(x, z, 5.4, 5.4, 7);
+});
+// cover blocks — ring + middle pillar layout, sightlines broken everywhere
+const coverDefs = [
+  [0,0,5,5,3.4],            // central pillar
+  [-12,-8,4,2.4,2.2],[12,-8,4,2.4,2.2],
+  [-12,8,4,2.4,2.2],[12,8,4,2.4,2.2],
+  [0,-16,6,2.2,2.0],[0,16,6,2.2,2.0],
+  [-20,0,2.4,6,2.6],[20,0,2.4,6,2.6],
+  [-7,-19,2.6,2.6,1.6],[7,19,2.6,2.6,1.6],
+];
+const coverMat = new THREE.MeshLambertMaterial({map:coverTex});
+coverDefs.forEach(([x,z,w,d,h])=>{
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), coverMat);
+  m.position.set(x,h/2,z); scene.add(m); addBoxCollider(x,z,w,d,h);
+});
+// big slow sky ring, because Halo
+const ring = new THREE.Mesh(new THREE.TorusGeometry(60,2.4,6,40),
+  new THREE.MeshLambertMaterial({color:0x9fb6cf, flatShading:true, fog:false}));
+ring.position.set(0,55,-120); ring.rotation.x=1.0; scene.add(ring);
+
+// ---------- audio (oscillator chiptune SFX) ----------
+let AC = null;
+function audio(){ if(!AC) AC = new (window.AudioContext||window.webkitAudioContext)(); return AC; }
+function tone(f0,f1,dur,type="square",vol=0.12){
+  try{
+    const a=audio(), o=a.createOscillator(), g=a.createGain();
+    o.type=type; o.frequency.setValueAtTime(f0,a.currentTime);
+    o.frequency.exponentialRampToValueAtTime(Math.max(f1,1),a.currentTime+dur);
+    g.gain.setValueAtTime(vol,a.currentTime);
+    g.gain.exponentialRampToValueAtTime(.0001,a.currentTime+dur);
+    o.connect(g).connect(a.destination); o.start(); o.stop(a.currentTime+dur);
+  }catch(e){}
+}
+function noiseBurst(dur,vol=0.3,lp=1200){
+  try{
+    const a=audio(), n=a.createBufferSource(),
+      buf=a.createBuffer(1,a.sampleRate*dur,a.sampleRate), ch=buf.getChannelData(0);
+    for(let i=0;i<ch.length;i++) ch[i]=(Math.random()*2-1)*(1-i/ch.length);
+    n.buffer=buf;
+    const f=a.createBiquadFilter(); f.type="lowpass"; f.frequency.value=lp;
+    const g=a.createGain(); g.gain.value=vol;
+    n.connect(f).connect(g).connect(a.destination); n.start();
+  }catch(e){}
+}
+
+// ---------- player ----------
+const player = {
+  pos:new THREE.Vector3(0,0,26), vel:new THREE.Vector3(),
+  yaw:Math.PI, pitch:0, r:0.55,
+  shield:100, health:100, lastHit:-99,
+  nades:4, lungeT:0, lungeDir:new THREE.Vector3(),
+  meleeCD:0, alive:true,
+};
+const SHIELD_MAX=100, HEALTH_MAX=100, REGEN_DELAY=4.0, REGEN_RATE=38;
+const EYE = 1.62;
+
+// ---------- weapons ----------
+const weapons = [
+  {name:"MA3 RIFLE",  dmg:8,  interval:0.105, mag:32, magMax:32, reserve:160, reload:1.5,
+   spread:0.014, tracer:0x9fd8ff, kick:0.25, splash:0, snd:()=>tone(900,300,.06,"square",.10)},
+  {name:"BRUTE CANNON", dmg:62, interval:0.95, mag:4, magMax:4, reserve:16, reload:2.4,
+   spread:0.004, tracer:0xffb050, kick:1.4, splash:3.2, snd:()=>{tone(220,40,.3,"sawtooth",.22);noiseBurst(.15,.18,900);}},
+];
+let curW = 0, fireT = 0, reloadT = 0, swapT = 0;
+
+// viewmodel
+const vmGroup = new THREE.Group(); camera.add(vmGroup); scene.add(camera);
+function buildVM(color, len, fat){
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(fat,fat*0.9,len),
+    new THREE.MeshLambertMaterial({color, flatShading:true}));
+  const barrel = new THREE.Mesh(new THREE.BoxGeometry(fat*0.4,fat*0.4,len*0.55),
+    new THREE.MeshLambertMaterial({color:0x222428}));
+  barrel.position.set(0,fat*0.18,-len*0.7);
+  const grip = new THREE.Mesh(new THREE.BoxGeometry(fat*0.5,fat,fat*0.5),
+    new THREE.MeshLambertMaterial({color:0x33363c}));
+  grip.position.set(0,-fat*0.8,len*0.25);
+  g.add(body,barrel,grip); return g;
+}
+const vms = [buildVM(0x4a5560,0.9,0.16), buildVM(0x6a4a8a,1.0,0.26)];
+vms.forEach(v=>{v.position.set(0.32,-0.3,-0.62); vmGroup.add(v);});
+let vKick = 0;
+
+// ---------- enemies ----------
+const ENEMY_HP = 70, ENEMY_COUNT = 6;
+const enemies = [];
+const eBodyGeo = new THREE.ConeGeometry(0.55,1.5,6);
+const eHeadGeo = new THREE.SphereGeometry(0.34,6,5);
+const eEyeGeo  = new THREE.BoxGeometry(0.3,0.1,0.1);
+function spawnEnemy(x,z,hue){
+  const mat = new THREE.MeshLambertMaterial({color:new THREE.Color().setHSL(hue,0.55,0.45), flatShading:true});
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(eBodyGeo, mat); body.position.y=0.95;
+  const head = new THREE.Mesh(eHeadGeo, mat.clone()); head.position.y=1.85;
+  const eye  = new THREE.Mesh(eEyeGeo, new THREE.MeshBasicMaterial({color:0xffe040}));
+  eye.position.set(0,1.88,0.3);
+  g.add(body,head,eye); g.position.set(x,0,z); scene.add(g);
+  enemies.push({
+    mesh:g, mats:[mat,head.material], pos:g.position, hp:ENEMY_HP, alive:true,
+    strafe:Math.random()<.5?1:-1, strafeT:1+Math.random()*2,
+    fireCD:1.2+Math.random()*1.5, burst:0, burstT:0,
+    losT:Math.random()*0.3, hasLOS:false, hurtT:0, deadT:0, r:0.6,
+  });
+}
+function spawnAll(){
+  const spots = [[-24,-24],[24,-24],[-24,2],[24,2],[-10,-28],[10,-28]];
+  spots.forEach(([x,z],i)=>spawnEnemy(x,z, 0.78 + i*0.03));
+}
+
+// ---------- projectiles / effects ----------
+const bolts = [];          // enemy plasma
+const boltGeo = new THREE.SphereGeometry(0.16,5,4);
+const boltMat = new THREE.MeshBasicMaterial({color:0x40e0ff});
+const nadesLive = [];      // grenades
+const nadeGeo = new THREE.SphereGeometry(0.2,6,5);
+const nadeMat = new THREE.MeshLambertMaterial({color:0x3a6b3a, flatShading:true});
+const tracers = [];        // fading lines
+const parts = [];          // particles
+const partGeo = new THREE.BoxGeometry(0.14,0.14,0.14);
+function tracerLine(a,b,color){
+  const g = new THREE.BufferGeometry().setFromPoints([a,b]);
+  const l = new THREE.Line(g, new THREE.LineBasicMaterial({color, transparent:true, opacity:0.9}));
+  scene.add(l); tracers.push({l,t:0.07});
+}
+function burst(pos, color, n, speed, up=2){
+  for(let i=0;i<n;i++){
+    const m = new THREE.Mesh(partGeo, new THREE.MeshBasicMaterial({color}));
+    m.position.copy(pos);
+    parts.push({m, v:new THREE.Vector3((Math.random()-.5)*speed,Math.random()*speed*0.7+up,(Math.random()-.5)*speed), t:0.5+Math.random()*0.4});
+    scene.add(m);
+  }
+}
+
+// ---------- collision helpers ----------
+function collideCircle(p, r){
+  // arena bounds
+  p.x = Math.max(-AR+1+r, Math.min(AR-1-r, p.x));
+  p.z = Math.max(-AR+1+r, Math.min(AR-1-r, p.z));
+  for(const c of colliders){
+    const nx = Math.max(c.x1, Math.min(c.x2, p.x));
+    const nz = Math.max(c.z1, Math.min(c.z2, p.z));
+    const dx = p.x-nx, dz = p.z-nz, d2 = dx*dx+dz*dz;
+    if(d2 < r*r){
+      const d = Math.sqrt(d2)||0.001;
+      p.x = nx + dx/d*r; p.z = nz + dz/d*r;
+    }
+  }
+}
+// segment vs AABB (3D slab) — for LOS & hitscan against cover
+function segHitsBox(o, d, len, c){
+  let tmin = 0, tmax = len;
+  const bounds = [[c.x1,c.x2,o.x,d.x],[0,c.h,o.y,d.y],[c.z1,c.z2,o.z,d.z]];
+  for(const [lo,hi,po,dd] of bounds){
+    if(Math.abs(dd)<1e-8){ if(po<lo||po>hi) return -1; continue; }
+    let t1=(lo-po)/dd, t2=(hi-po)/dd;
+    if(t1>t2){const t=t1;t1=t2;t2=t;}
+    tmin=Math.max(tmin,t1); tmax=Math.min(tmax,t2);
+    if(tmin>tmax) return -1;
+  }
+  return tmin;
+}
+function rayWorldDist(o, d, maxLen){      // nearest cover/wall hit distance
+  let best = maxLen;
+  for(const c of colliders){
+    const t = segHitsBox(o, d, maxLen, c);
+    if(t>=0 && t<best) best = t;
+  }
+  return best;
+}
+function hasLineOfSight(a, b){
+  const d = new THREE.Vector3().subVectors(b,a); const len = d.length(); d.normalize();
+  return rayWorldDist(a, d, len) >= len-0.01;
+}
+
+// ---------- input ----------
+const keys = {};
+let mouseDown = false, locked = false;
+const cnv = renderer.domElement;
+document.addEventListener("keydown", e=>{
+  keys[e.code]=true;
+  if(!running()) return;
+  if(e.code==="KeyR") startReload();
+  if(e.code==="KeyQ") swapWeapon();
+  if(e.code==="KeyG") throwNade();
+  if(e.code==="KeyV") melee();
+});
+document.addEventListener("keyup", e=>keys[e.code]=false);
+document.addEventListener("mousedown", e=>{ if(e.button===0) mouseDown=true; });
+document.addEventListener("mouseup",   e=>{ if(e.button===0) mouseDown=false; });
+document.addEventListener("mousemove", e=>{
+  if(!locked) return;
+  player.yaw   -= e.movementX*0.0023;
+  player.pitch -= e.movementY*0.0023;
+  player.pitch = Math.max(-1.45, Math.min(1.45, player.pitch));
+});
+document.addEventListener("pointerlockchange", ()=>{
+  locked = document.pointerLockElement === cnv;
+  if(!locked && state==="play") showPause(true);
+});
+
+// ---------- game state ----------
+let state = "start";   // start | play | win | lose
+let clockT = 0, killTime = 0;
+function running(){ return state==="play" && locked; }
+const $ = id=>document.getElementById(id);
+function showPause(on){ $("pauseScreen").style.display = on?"flex":"none"; }
+function lock(){ cnv.requestPointerLock(); }
+$("startBtn").onclick = ()=>{ audio(); state="play"; $("startScreen").style.display="none";
+  $("hud").style.display="block"; clockT=0; lock(); };
+$("resumeBtn").onclick = ()=>{ showPause(false); lock(); };
+
+function restartGame(){
+  // wipe dynamic objects
+  enemies.forEach(e=>scene.remove(e.mesh)); enemies.length=0;
+  [bolts,nadesLive,parts].forEach(arr=>{arr.forEach(o=>scene.remove(o.m||o.mesh)); arr.length=0;});
+  tracers.forEach(t=>scene.remove(t.l)); tracers.length=0;
+  Object.assign(player,{shield:100,health:100,nades:4,lastHit:-99,lungeT:0,meleeCD:0,alive:true});
+  player.pos.set(0,0,26); player.yaw=Math.PI; player.pitch=0; player.vel.set(0,0,0);
+  weapons[0].mag=32; weapons[0].reserve=160; weapons[1].mag=4; weapons[1].reserve=16;
+  curW=0; fireT=0; reloadT=0; swapT=0; clockT=0;
+  spawnAll();
+  $("winScreen").style.display="none"; $("loseScreen").style.display="none";
+  $("hud").style.display="block"; state="play"; lock();
+}
+window.restartGame = restartGame;
+
+function endGame(won){
+  state = won?"win":"lose";
+  document.exitPointerLock();
+  const t = killTime.toFixed(1);
+  if(won){ $("winStat").textContent = `ALL HOSTILES NEUTRALIZED — ${t}s`; $("winScreen").style.display="flex"; }
+  else   { $("loseStat").textContent = `SHIELDS FAILED — ${enemies.filter(e=>e.alive).length} HOSTILES REMAINING`; $("loseScreen").style.display="flex"; }
+  $("hud").style.display="none"; showPause(false);
+}
+
+// ---------- HUD helpers ----------
+let msgT=0, hitT=0;
+function say(t){ $("msg").textContent=t; $("msg").style.opacity=1; msgT=1.6; }
+function hitmark(){ hitT=0.12; tone(1400,1800,.04,"square",.07); }
+function updateHUD(){
+  $("shieldfill").style.width = (player.shield/SHIELD_MAX*100)+"%";
+  $("healthfill").style.width = (player.health/HEALTH_MAX*100)+"%";
+  $("shieldwarn").style.visibility = player.shield<=0 ? "visible":"hidden";
+  const w = weapons[curW];
+  $("ammoBig").innerHTML = (reloadT>0?"--":w.mag) + ` <span style="font-size:18px;color:#7fa8c8">/ ${w.reserve}</span>`;
+  $("ammoName").textContent = w.name + (reloadT>0?" — RELOADING":"");
+  $("nadePips").textContent = "◆".repeat(player.nades) + "◇".repeat(Math.max(0,4-player.nades));
+  $("foeCount").textContent = enemies.filter(e=>e.alive).length;
+  $("hitmark").style.opacity = hitT>0?1:0;
+}
+
+// ---------- combat: player ----------
+function camDir(){
+  return new THREE.Vector3(
+    -Math.sin(player.yaw)*Math.cos(player.pitch),
+     Math.sin(player.pitch),
+    -Math.cos(player.yaw)*Math.cos(player.pitch)).normalize();
+}
+function eyePos(){ return new THREE.Vector3(player.pos.x, EYE, player.pos.z); }
+
+function startReload(){
+  const w = weapons[curW];
+  if(reloadT>0 || w.mag===w.magMax || w.reserve<=0) return;
+  reloadT = w.reload; tone(500,200,.15,"triangle",.1);
+}
+function swapWeapon(){
+  if(swapT>0) return;
+  curW = 1-curW; reloadT=0; swapT=0.45; fireT=Math.max(fireT,0.2);
+  tone(300,600,.08,"triangle",.09);
+}
+function fireWeapon(){
+  const w = weapons[curW];
+  if(fireT>0 || reloadT>0 || swapT>0) return;
+  if(w.mag<=0){ tone(200,150,.05,"square",.08); startReload(); return; }
+  w.mag--; fireT = w.interval; vKick = w.kick; w.snd();
+  const o = eyePos();
+  const d = camDir();
+  d.x += (Math.random()-.5)*w.spread*2; d.y += (Math.random()-.5)*w.spread*2; d.z += (Math.random()-.5)*w.spread*2;
+  d.normalize();
+  let range = rayWorldDist(o, d, 80);
+  // nearest enemy hit (ray vs sphere)
+  let hitE = null;
+  for(const e of enemies){
+    if(!e.alive) continue;
+    const ctr = new THREE.Vector3(e.pos.x, 1.1, e.pos.z);
+    const oc = new THREE.Vector3().subVectors(ctr, o);
+    const t = oc.dot(d);
+    if(t<0 || t>range) continue;
+    const perp2 = oc.lengthSq() - t*t;
+    if(perp2 < 0.81){ range = t; hitE = e; }
+  }
+  const end = o.clone().addScaledVector(d, range);
+  tracerLine(o.clone().addScaledVector(d,0.8).add(new THREE.Vector3(0,-0.12,0)), end, w.tracer);
+  if(hitE){ damageEnemy(hitE, w.dmg); hitmark(); burst(end, 0x80ffff, 3, 3, 1); }
+  else burst(end, 0xccccaa, 2, 2, 0.5);
+  if(w.splash>0){
+    burst(end, 0xffa040, 12, 6, 3); noiseBurst(.2,.2,800);
+    for(const e of enemies){
+      if(!e.alive || e===hitE) continue;
+      const dist = end.distanceTo(new THREE.Vector3(e.pos.x,1,e.pos.z));
+      if(dist < w.splash) { damageEnemy(e, 30*(1-dist/w.splash)); hitmark(); }
+    }
+  }
+}
+function throwNade(){
+  if(player.nades<=0){ say("OUT OF GRENADES"); return; }
+  player.nades--; tone(700,400,.08,"triangle",.1);
+  const d = camDir();
+  const m = new THREE.Mesh(nadeGeo, nadeMat);
+  const o = eyePos().addScaledVector(d, 0.6);
+  m.position.copy(o); scene.add(m);
+  nadesLive.push({m, v:d.clone().multiplyScalar(15).add(new THREE.Vector3(0,5.5,0)), fuse:1.8});
+}
+function melee(){
+  if(player.meleeCD>0) return;
+  player.meleeCD = 0.9; vKick = 1.8;
+  const d = camDir(); d.y=0; d.normalize();
+  player.lungeT = 0.16; player.lungeDir.copy(d);
+  tone(150,80,.12,"sawtooth",.18);
+  // damage resolved after lunge in update — flag it
+  player.meleePending = 0.1;
+}
+function explode(pos, radius, dmgE, dmgP){
+  burst(pos, 0xffc060, 26, 10, 5); burst(pos, 0xff6020, 14, 7, 3);
+  noiseBurst(.45,.4,600); tone(120,30,.4,"sawtooth",.2);
+  for(const e of enemies){
+    if(!e.alive) continue;
+    const dist = pos.distanceTo(new THREE.Vector3(e.pos.x,1,e.pos.z));
+    if(dist<radius) damageEnemy(e, dmgE*(1-dist/radius*0.7));
+  }
+  const pd = pos.distanceTo(eyePos());
+  if(pd<radius) damagePlayer(dmgP*(1-pd/radius*0.7));
+}
+function damageEnemy(e, dmg){
+  if(!e.alive) return;
+  e.hp -= dmg; e.hurtT = 0.12;
+  if(e.hp<=0){
+    e.alive=false; e.deadT=0.9;
+    burst(new THREE.Vector3(e.pos.x,1.2,e.pos.z), 0x9060ff, 16, 6, 3);
+    tone(400,60,.3,"square",.15);
+    const left = enemies.filter(x=>x.alive).length;
+    if(left>0) say(left+" HOSTILE"+(left>1?"S":"")+" REMAINING");
+    else { killTime = clockT; setTimeout(()=>endGame(true), 700); }
+  }
+}
+function damagePlayer(dmg){
+  if(!player.alive) return;
+  player.lastHit = clockT;
+  const hadShield = player.shield>0;
+  if(player.shield>0){
+    player.shield -= dmg;
+    if(player.shield<=0){ player.shield=0; tone(800,100,.35,"sawtooth",.2); say("SHIELDS DOWN"); }
+    else tone(600,500,.05,"square",.08);
+  } else {
+    player.health -= dmg;
+    tone(200,100,.1,"square",.12);
+  }
+  $("dmgvig").style.opacity = hadShield?0.35:0.7;
+  if(player.health<=0){ player.health=0; player.alive=false; endGame(false); }
+}
+
+// ---------- combat: enemies ----------
+const eFireRange=34, idealMin=9, idealMax=17, eSpeed=4.6;
+function updateEnemy(e, dt){
+  if(!e.alive){
+    if(e.deadT>0){ e.deadT-=dt; e.mesh.rotation.x += dt*4; e.mesh.position.y -= dt*1.4;
+      if(e.deadT<=0) scene.remove(e.mesh); }
+    return;
+  }
+  e.hurtT-=dt;
+  e.mats.forEach(m=>m.emissive.setRGB(e.hurtT>0?0.7:0, 0, e.hurtT>0?0.2:0));
+  const toP = new THREE.Vector3(player.pos.x-e.pos.x, 0, player.pos.z-e.pos.z);
+  const dist = toP.length(); toP.normalize();
+  e.mesh.rotation.y = Math.atan2(toP.x, toP.z);
+  // LOS check (staggered, 4x/sec)
+  e.losT -= dt;
+  if(e.losT<=0){
+    e.losT = 0.25;
+    e.hasLOS = hasLineOfSight(new THREE.Vector3(e.pos.x,1.7,e.pos.z), eyePos());
+  }
+  // --- movement ---
+  const mv = new THREE.Vector3();
+  if(!e.hasLOS) mv.add(toP);                              // hunt: push toward player
+  else if(dist>idealMax) mv.add(toP);
+  else if(dist<idealMin) mv.addScaledVector(toP,-1);
+  e.strafeT -= dt;
+  if(e.strafeT<=0){ e.strafe*=-1; e.strafeT = 1.2+Math.random()*1.8; }
+  if(e.hasLOS) mv.add(new THREE.Vector3(-toP.z,0,toP.x).multiplyScalar(e.strafe*0.9));
+  // separation — don't bunch
+  for(const o of enemies){
+    if(o===e||!o.alive) continue;
+    const dx=e.pos.x-o.pos.x, dz=e.pos.z-o.pos.z, d2=dx*dx+dz*dz;
+    if(d2<36 && d2>0.01){ const d=Math.sqrt(d2); mv.x+=dx/d*(1.6-d*0.25); mv.z+=dz/d*(1.6-d*0.25); }
+  }
+  if(mv.lengthSq()>0){
+    mv.normalize();
+    e.pos.x += mv.x*eSpeed*dt; e.pos.z += mv.z*eSpeed*dt;
+    collideCircle(e.pos, e.r);
+    e.mesh.position.y = Math.abs(Math.sin(clockT*9 + e.pos.x))*0.07; // waddle
+  }
+  // --- shooting: bursts of 3, only with LOS ---
+  e.fireCD -= dt;
+  if(e.burst>0){
+    e.burstT -= dt;
+    if(e.burstT<=0){ e.burst--; e.burstT=0.13; fireBolt(e); }
+  } else if(e.hasLOS && dist<eFireRange && e.fireCD<=0){
+    e.burst = 3; e.burstT = 0;
+    e.fireCD = 1.1 + Math.random()*1.2 + (dist<idealMin?0.3:0);
+  }
+}
+function fireBolt(e){
+  const o = new THREE.Vector3(e.pos.x, 1.7, e.pos.z);
+  const target = eyePos().addScaledVector(player.vel, 0.22);   // mild lead
+  target.x += (Math.random()-.5)*1.6; target.y += (Math.random()-.5)*0.9; target.z += (Math.random()-.5)*1.6;
+  const d = target.sub(o).normalize();
+  const m = new THREE.Mesh(boltGeo, boltMat);
+  m.position.copy(o); scene.add(m);
+  bolts.push({m, v:d.multiplyScalar(26)});
+  tone(1200,500,.08,"sawtooth",.05);
+}
+
+// ---------- main loop ----------
+let lastT = performance.now();
+function frame(now){
+  requestAnimationFrame(frame);
+  let dt = Math.min(0.05, (now-lastT)/1000); lastT = now;
+  if(state==="play" && locked) tick(dt);
+  // camera always reflects player (so pause screen shows scene)
+  camera.position.set(player.pos.x, EYE + Math.sin(clockT*10)*0.0, player.pos.z);
+  camera.rotation.set(0,0,0);
+  camera.rotateY(player.yaw); camera.rotateX(player.pitch);
+  vKick = Math.max(0, vKick - dt*8);
+  vmGroup.position.set(0, -vKick*0.03, vKick*0.05);
+  vmGroup.rotation.x = vKick*0.06;
+  renderer.render(scene, camera);
+}
+function tick(dt){
+  clockT += dt;
+  // --- movement ---
+  const f = new THREE.Vector3(-Math.sin(player.yaw),0,-Math.cos(player.yaw));
+  const r = new THREE.Vector3(f.z,0,-f.x).negate();
+  const wish = new THREE.Vector3();
+  if(keys.KeyW) wish.add(f); if(keys.KeyS) wish.sub(f);
+  if(keys.KeyD) wish.add(r); if(keys.KeyA) wish.sub(r);
+  if(wish.lengthSq()>0) wish.normalize().multiplyScalar(7.2);
+  player.vel.lerp(wish, 1-Math.pow(0.0005,dt));
+  if(player.lungeT>0){ player.lungeT-=dt; player.vel.addScaledVector(player.lungeDir, 60*dt); }
+  player.pos.addScaledVector(player.vel, dt);
+  collideCircle(player.pos, player.r);
+  // weapon bob
+  const speed01 = Math.min(1, player.vel.length()/7);
+  vms.forEach((v,i)=>{ v.visible = i===curW;
+    v.position.y = -0.3 + Math.sin(clockT*9)*0.012*speed01 + (swapT>0?-swapT*0.6:0);
+  });
+  // --- melee resolve ---
+  if(player.meleePending!==undefined){
+    player.meleePending -= dt;
+    if(player.meleePending<=0){
+      delete player.meleePending;
+      const d = camDir(); d.y=0; d.normalize();
+      for(const e of enemies){
+        if(!e.alive) continue;
+        const to = new THREE.Vector3(e.pos.x-player.pos.x,0,e.pos.z-player.pos.z);
+        if(to.length()<3.2 && to.normalize().dot(d)>0.6){
+          damageEnemy(e, 90); hitmark(); noiseBurst(.1,.25,500); break;
+        }
+      }
+    }
+  }
+  player.meleeCD = Math.max(0, player.meleeCD-dt);
+  // --- weapons ---
+  fireT = Math.max(0, fireT-dt);
+  swapT = Math.max(0, swapT-dt);
+  if(reloadT>0){
+    reloadT -= dt;
+    if(reloadT<=0){
+      const w = weapons[curW];
+      const need = w.magMax - w.mag, take = Math.min(need, w.reserve);
+      w.mag += take; w.reserve -= take; tone(400,800,.1,"triangle",.1);
+    }
+  }
+  if(mouseDown) fireWeapon();
+  // --- shield regen ---
+  if(clockT - player.lastHit > REGEN_DELAY && player.shield < SHIELD_MAX && player.alive){
+    if(player.shield===0) tone(300,900,.4,"sine",.08);
+    player.shield = Math.min(SHIELD_MAX, player.shield + REGEN_RATE*dt);
+  }
+  // --- enemies ---
+  enemies.forEach(e=>updateEnemy(e, dt));
+  // --- bolts ---
+  for(let i=bolts.length-1;i>=0;i--){
+    const b = bolts[i];
+    const step = b.v.length()*dt;
+    const dir = b.v.clone().normalize();
+    if(rayWorldDist(b.m.position, dir, step) < step){ burst(b.m.position,0x40e0ff,3,2,1); scene.remove(b.m); bolts.splice(i,1); continue; }
+    b.m.position.addScaledVector(b.v, dt);
+    const dx=b.m.position.x-player.pos.x, dz=b.m.position.z-player.pos.z, dy=b.m.position.y-1.0;
+    if(dx*dx+dz*dz < 0.45 && Math.abs(dy)<1.1){ damagePlayer(11); scene.remove(b.m); bolts.splice(i,1); continue; }
+    if(b.m.position.length()>140){ scene.remove(b.m); bolts.splice(i,1); }
+  }
+  // --- grenades ---
+  for(let i=nadesLive.length-1;i>=0;i--){
+    const n = nadesLive[i];
+    n.v.y -= 22*dt;
+    n.m.position.addScaledVector(n.v, dt);
+    if(n.m.position.y < 0.2){ n.m.position.y=0.2; n.v.y*=-0.45; n.v.x*=0.7; n.v.z*=0.7; }
+    const pre = {x:n.m.position.x, z:n.m.position.z};
+    collideCircle(n.m.position, 0.2);
+    if(pre.x!==n.m.position.x) n.v.x*=-0.5;
+    if(pre.z!==n.m.position.z) n.v.z*=-0.5;
+    n.fuse -= dt;
+    if(n.fuse<=0){ explode(n.m.position.clone(), 7, 115, 55); scene.remove(n.m); nadesLive.splice(i,1); }
+  }
+  // --- fx decay ---
+  for(let i=tracers.length-1;i>=0;i--){ tracers[i].t-=dt;
+    if(tracers[i].t<=0){ scene.remove(tracers[i].l); tracers.splice(i,1); } }
+  for(let i=parts.length-1;i>=0;i--){ const p=parts[i];
+    p.t-=dt; p.v.y-=14*dt; p.m.position.addScaledVector(p.v,dt);
+    if(p.t<=0){ scene.remove(p.m); parts.splice(i,1); } }
+  // --- HUD timers ---
+  hitT = Math.max(0, hitT-dt);
+  if(msgT>0){ msgT-=dt; if(msgT<=0) $("msg").style.opacity=0; }
+  const vig = parseFloat($("dmgvig").style.opacity||0);
+  if(vig>0) $("dmgvig").style.opacity = Math.max(0, vig - dt*1.5);
+  updateHUD();
+}
+spawnAll();
+sizeRenderer();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
